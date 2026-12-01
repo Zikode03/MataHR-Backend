@@ -25,9 +25,9 @@ public class AccountsAppService(IRepository<Employee, Guid> workers, IRepository
     }
 
     [Authorize(WorkforcePermissions.Accounts)]
-    public virtual async Task<AccountDto> CreateAsync(AccountInput input)
+    public virtual async Task<(AccountDto? Account, string[] Errors)> CreateAsync(AccountInput input)
     {
-        Require(new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(input.Email) && input.Email.Length <= 254 && input.Password.Length >= 6 && input.Roles.Length > 0 && input.Roles.All(x => new[] { "Admin", "HR", "Manager", "Employee" }.Contains(x)), "Valid email, assigned roles and 6+ character account password required.");
+        Require(new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(input.Email) && input.Email.Length <= 254 && input.Roles.Length > 0 && input.Roles.All(x => new[] { "Admin", "HR", "Manager", "Employee" }.Contains(x)), "A valid email address and assigned roles are required.");
         if (input.EmployeeId.HasValue)
             await GetEmployee(input.EmployeeId.Value);
         Require(!input.Roles.Any(x => x is "Employee" or "Manager") || input.EmployeeId.HasValue, "Employee and manager accounts must be linked to an employee.");
@@ -35,10 +35,13 @@ public class AccountsAppService(IRepository<Employee, Guid> workers, IRepository
         Require(!await accounts.AnyAsync(x => x.Email == email), "Account already exists.");
         var row = new Volo.Abp.Identity.IdentityUser(Guid.NewGuid(), email, email, TenantId);
         row.SetProperty("EmployeeId", input.EmployeeId);
-        Check(await users.CreateAsync(row, input.Password));
+        // Identity rejects invalid credentials before persisting the account. Return its validation feedback to the form.
+        var creation = await users.CreateAsync(row, input.Password);
+        if (!creation.Succeeded)
+            return (null, creation.Errors.Select(error => error.Description).ToArray());
         Check(await users.SetRolesAsync(row, input.Roles.Distinct()));
         await Audit("Account.Created", row.Id);
-        return await Dto(row);
+        return (await Dto(row), []);
     }
 
     [Authorize(WorkforcePermissions.Accounts), UnitOfWork(true)]

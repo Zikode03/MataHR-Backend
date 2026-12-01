@@ -22,6 +22,10 @@ public class LeaveController(ILeaveAppService service) : AbpController
     public Task Allocate(AllocationInput input) => service.SetAllocationAsync(input);
     [HttpGet("balances/{employeeId:guid}")]
     public Task<List<BalanceDto>> Balances(Guid employeeId, int year) => service.GetBalancesAsync(employeeId, year);
+    [HttpGet("calendar")]
+    public Task<Page<LeaveCalendarEntry>> Calendar(DateOnly from, DateOnly to, Guid? departmentId, [FromQuery] PageQuery input) =>
+        service.GetCalendarAsync(from, to, departmentId, input);
+
     [HttpGet("requests")]
     public Task<Page<LeaveDto>> Requests([FromQuery] PageQuery input) => service.GetListAsync(input);
     [HttpPost("requests")]

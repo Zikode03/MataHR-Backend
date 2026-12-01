@@ -1,3 +1,4 @@
+using MataHR.Policies;
 using MataHR.Persistence.Legacy;
 using MataHR.Attendance;
 using MataHR.Auditing;
@@ -27,6 +28,7 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
     public DbSet<OrganisationCanvas> OrganisationCanvases=>Set<OrganisationCanvas>();
     public DbSet<Employee> WorkerRows => Set<Employee>();
     public DbSet<LegacyWorkforceAccount> WorkforceUserRows => Set<LegacyWorkforceAccount>();
+    public DbSet<CompanyLetterhead> CompanyLetterheads => Set<CompanyLetterhead>();
     public DbSet<Branch> OfficeRows => Set<Branch>();
     public DbSet<Department> TeamRows => Set<Department>();
     public DbSet<Position> JobRows => Set<Position>();
@@ -38,6 +40,8 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
     public DbSet<WorkSchedule> WorkScheduleRows => Set<WorkSchedule>();
     public DbSet<WorkSession> WorkSessionRows => Set<WorkSession>();
     public DbSet<TimeRequest> TimeRequestRows => Set<TimeRequest>();
+    public DbSet<CompanyPolicy> CompanyPolicies => Set<CompanyPolicy>();
+    public DbSet<CompanyPolicyAcknowledgement> CompanyPolicyAcknowledgements => Set<CompanyPolicyAcknowledgement>();
     public DbSet<LeavePolicy> AbsencePolicyRows => Set<LeavePolicy>();
     public DbSet<PublicHoliday> PublicHolidayRows => Set<PublicHoliday>();
     public DbSet<LeaveBalanceEntry> LeaveBalanceEntries => Set<LeaveBalanceEntry>();
@@ -69,6 +73,7 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
             [typeof(OrganisationCanvas)] = "MataOrganisationCanvas",
             [typeof(Employee)] = "MataEmployee",
             [typeof(LegacyWorkforceAccount)] = "MataWorkforceUser",
+            [typeof(CompanyLetterhead)] = "MataCompanyLetterhead",
             [typeof(Branch)] = "MataBranch",
             [typeof(Department)] = "MataDepartment",
             [typeof(Position)] = "MataPosition",
@@ -80,6 +85,8 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
             [typeof(WorkSchedule)] = "MataWorkSchedule",
             [typeof(WorkSession)] = "MataWorkSession",
             [typeof(TimeRequest)] = "MataTimeRequest",
+            [typeof(CompanyPolicy)] = "MataCompanyPolicy",
+            [typeof(CompanyPolicyAcknowledgement)] = "MataCompanyPolicyAcknowledgement",
             [typeof(LeavePolicy)] = "MataLeavePolicy",
             [typeof(PublicHoliday)] = "MataPublicHoliday",
             [typeof(LeaveBalanceEntry)] = "MataLeaveBalanceEntry",
@@ -102,6 +109,13 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
             e.Property(nameof(WorkforceRow.TenantId)).IsRequired();
         }
 
+        b.Entity<CompanyPolicy>().Property(policy => policy.Title).HasMaxLength(180);
+        b.Entity<CompanyPolicy>().Property(policy => policy.FileName).HasMaxLength(180);
+        b.Entity<CompanyPolicy>().HasIndex(policy => new { policy.TenantId, policy.PublishedAt });
+        b.Entity<CompanyPolicyAcknowledgement>().HasIndex(row => new { row.TenantId, row.PolicyId, row.UserId }).IsUnique();
+        b.Entity<CompanyPolicyAcknowledgement>().HasOne<CompanyPolicy>().WithMany()
+            .HasForeignKey(row => row.PolicyId).OnDelete(DeleteBehavior.Restrict);
+
         b.Entity<OrganisationCanvas>().HasIndex(x=>x.TenantId).IsUnique();
         b.Entity<PresenceChallenge>().Property(x=>x.CodeHash).HasMaxLength(64);
         b.Entity<PresenceChallenge>().HasIndex(x=>new{x.TenantId,x.LocationId,x.ExpiresAt});
@@ -115,7 +129,9 @@ public class MataHrDbContext(DbContextOptions<MataHrDbContext> options) : AbpDbC
         b.Entity<LegacyWorkforceAccount>().HasIndex(x => new { x.TenantId, x.Email }).IsUnique();
         b.Entity<LegacyWorkforceAccount>().Property(x => x.PasswordHash).HasMaxLength(512);
         b.Entity<LegacyWorkforceAccount>().Property(x => x.Roles).HasMaxLength(100);
+        b.Entity<CompanyLetterhead>().HasIndex(x => x.TenantId).IsUnique();
         b.Entity<Branch>().Property(x => x.Name).HasMaxLength(160);
+        b.Entity<Branch>().Property(x => x.Location).HasMaxLength(250);
         b.Entity<Department>().Property(x => x.Name).HasMaxLength(160);
         b.Entity<Position>().Property(x => x.Name).HasMaxLength(160);
         b.Entity<Branch>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique();

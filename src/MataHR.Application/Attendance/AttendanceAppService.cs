@@ -82,6 +82,57 @@ public class AttendanceAppService(IRepository<Employee, Guid> workers, IReposito
         return new(row.EmployeeId, row.DaysMask, row.Start, row.End, row.GraceMinutes);
     }
 
+    [Authorize(WorkforcePermissions.AttendanceReview)]
+    public virtual async Task<Page<DailyRegisterRow>> GetDailyRegisterAsync(DateOnly date, PageQuery input)
+    {
+        PageBounds(input);
+        Require(date != default && date <= Today, "Choose today or an earlier work date.");
+        var roster = (await Visible()).Where(employee =>
+            employee.Started <= date && (employee.Exited == null || employee.Exited > date));
+        var total = await Queries.LongCountAsync(roster);
+        var people = await Queries.ToListAsync(roster.OrderBy(employee => employee.Name)
+            .ThenBy(employee => employee.Id).Skip(input.SkipCount).Take(input.MaxResultCount));
+        var ids = people.Select(employee => employee.Id).ToArray();
+        if (ids.Length == 0) return new(total, []);
+
+        // Start from employees so a missing clock entry is visible without being treated as an absence.
+        var records = (await sessions.GetListAsync(row => ids.Contains(row.EmployeeId) &&
+            row.Date == date && row.Status != "Rejected")).ToLookup(row => row.EmployeeId);
+        var approvedLeave = (await leave.GetListAsync(row => ids.Contains(row.EmployeeId) &&
+            row.Start <= date && row.End >= date &&
+            (row.Status == "Approved" || row.Status == "Cancellation pending")))
+            .Where(row => row.WorkingDates.Contains(date)).Select(row => row.EmployeeId).ToHashSet();
+        var staffSchedules = (await schedules.GetListAsync(row => ids.Contains(row.EmployeeId)))
+            .ToDictionary(row => row.EmployeeId);
+        var locationIds = records.SelectMany(group => group).Select(row => row.LocationId).Distinct().ToArray();
+        var siteNames = (await locations.GetListAsync(row => locationIds.Contains(row.Id)))
+            .ToDictionary(row => row.Id, row => row.Name);
+
+        return new(total, people.Select(employee =>
+        {
+            var work = records[employee.Id].OrderBy(row => row.Start).ToArray();
+            var first = work.FirstOrDefault();
+            var open = work.Any(row => row.End == null);
+            var status = open ? "Open session" : first != null ? "Clocked out" :
+                approvedLeave.Contains(employee.Id) ? "On leave" : "No record";
+            int? late = null;
+            // Organisation schedules and work dates use South Africa Standard Time (UTC+02:00).
+            if (first != null && staffSchedules.TryGetValue(employee.Id, out var schedule) &&
+                (schedule.DaysMask & (1 << (int)date.DayOfWeek)) != 0 &&
+                !approvedLeave.Contains(employee.Id))
+            {
+                var arrival = TimeOnly.FromDateTime(first.Start.ToOffset(TimeSpan.FromHours(2)).DateTime);
+                var delay = arrival - schedule.Start;
+                if (arrival >= schedule.Start) late = Math.Max(0, (int)delay.TotalMinutes - schedule.GraceMinutes);
+                else late = 0;
+            }
+
+            return new DailyRegisterRow(employee.Id, employee.Number, employee.Name, status, first?.Start,
+                work.Select(row => row.End).Max(), first is null ? null : siteNames.GetValueOrDefault(first.LocationId),
+                first?.Evidence, late, open);
+        }).ToList());
+    }
+
     [Authorize(WorkforcePermissions.AttendanceOwn)]
     public virtual async Task<Page<SessionDto>> GetListAsync(DateOnly from, DateOnly to, PageQuery input)
     {

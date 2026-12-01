@@ -9,6 +9,7 @@ public interface ILeaveAppService : IApplicationService
     Task AddHolidayAsync(HolidayInput input);
     Task SetAllocationAsync(AllocationInput input);
     Task<List<BalanceDto>> GetBalancesAsync(Guid employeeId, int year);
+    Task<Page<LeaveCalendarEntry>> GetCalendarAsync(DateOnly from, DateOnly to, Guid? departmentId, PageQuery input);
     Task<Page<LeaveDto>> GetListAsync(PageQuery input);
     Task<LeaveDto> SubmitAsync(LeaveInput input, Guid? employeeId = null);
     Task<LeaveDto> ReviewAsync(Guid id, DecisionInput input);

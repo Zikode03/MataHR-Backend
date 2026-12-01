@@ -31,6 +31,36 @@ public class ConnectedWorkspaceTests(MataHrApiFixture f) : IClassFixture<MataHrA
     }
 
     [Fact]
+    public async Task DailyRosterIncludesEmployeesWithNoRecordAndHonoursReviewerScope()
+    {
+        using var hr = await f.Client("hr");
+        using var manager = await f.Client("manager");
+        using var employee = await f.Client("alice");
+        const string route = "/api/attendance/daily-register?date=2026-06-14&maxResultCount=200";
+        var all = (await hr.GetFromJsonAsync<Page<DailyRegisterRow>>(route))!;
+        Assert.Equal("No record", Assert.Single(all.Items, row => row.EmployeeId == f.Alice.Id).Status);
+        var team = (await manager.GetFromJsonAsync<Page<DailyRegisterRow>>(route))!;
+        Assert.Contains(team.Items, row => row.EmployeeId == f.Alice.Id);
+        Assert.DoesNotContain(team.Items, row => row.EmployeeId == f.Outsider.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await employee.GetAsync(route)).StatusCode);
+    }
+
+    [Fact]
+    public async Task BranchCreationRequiresLocationAndPersistsItInOrganisationStructure()
+    {
+        using var hr = await f.Client("hr");
+        var name = "Branch " + Guid.NewGuid().ToString("N");
+        using var missing = await hr.PostAsJsonAsync("/api/organisation/branches", new BranchInput(name, " "));
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+
+        var created = await Post<BranchDto>(hr, "/api/organisation/branches",
+            new BranchInput(name, "  Mbombela, Mpumalanga  "));
+        Assert.Equal("Mbombela, Mpumalanga", created.Location);
+        var structure = await hr.GetFromJsonAsync<StructureDto>("/api/organisation/structure");
+        Assert.Equal(created.Location, Assert.Single(structure!.Branches, x => x.Id == created.Id).Location);
+    }
+
+    [Fact]
     public async Task InitialMigrationMatchesTheCleanSqlModel()
     {
         using var scope = f.Factory.Services.CreateScope();
@@ -124,6 +154,9 @@ public class ConnectedWorkspaceTests(MataHrApiFixture f) : IClassFixture<MataHrA
         var email = "password-policy-" + Guid.NewGuid().ToString("N") + "@example.invalid";
         foreach (var invalid in new[] { "Ab1!x", "abcdef", "ab1!xy", "AB1!XY", "Abc!xy", "Ab12xy" })
             Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync("/api/admin/accounts", new AccountInput(email, invalid, ["HR"], null))).StatusCode);
+        using var missingUppercase = await admin.PostAsJsonAsync("/api/admin/accounts", new AccountInput(email, "ab1!xy", ["HR"], null));
+        var validation = await missingUppercase.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Contains("uppercase", validation.GetProperty("errors").GetProperty("account")[0].GetString()!);
         await Post<AccountDto>(admin, "/api/admin/accounts", new AccountInput(email, "Ax7!qp", ["HR"], null));
         using var user = f.NewClient();
         (await user.PostAsJsonAsync("/api/auth/login", new LoginInput(f.TenantA, email, "Ax7!qp"))).EnsureSuccessStatusCode();

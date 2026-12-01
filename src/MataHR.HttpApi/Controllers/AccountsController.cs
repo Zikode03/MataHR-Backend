@@ -20,7 +20,14 @@ public class AccountsController(IAccountsAppService service) : AbpController
     [HttpGet("accounts")]
     public Task<Page<AccountDto>> Accounts([FromQuery] PageQuery input) => service.GetListAsync(input);
     [HttpPost("accounts")]
-    public Task<AccountDto> Create(AccountInput input) => service.CreateAsync(input);
+    public async Task<ActionResult<AccountDto>> Create(AccountInput input)
+    {
+        var (account, errors) = await service.CreateAsync(input);
+        if (account is null)
+            return BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]> { ["account"] = errors }));
+
+        return account;
+    }
     [HttpPut("accounts/{id:guid}/active")]
     public Task<AccountDto> Active(Guid id, ActiveAccountInput input) => service.SetActiveAsync(id, input);
     [HttpGet("audit")]

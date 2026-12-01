@@ -25,13 +25,31 @@ public class DashboardAppService(IRepository<Employee, Guid> workers, IRepositor
         var ls = await leave.GetListAsync(x => ids.Contains(x.EmployeeId) && x.Start <= to && x.End >= from);
         var ts = await timeRequests.GetListAsync(x => ids.Contains(x.EmployeeId) && x.Date >= from && x.Date <= to);
         decimal? payroll = null;
+        decimal? benefits = null;
         if (Hr)
         {
             var run = await runs.FindAsync(x => x.Period == to.ToString("yyyy-MM"));
             if (run != null)
-                payroll = System.Text.Json.JsonSerializer.Deserialize<List<PayrollRow>>(run.Snapshot)!.Sum(x => x.Basic + x.Allowance + x.OvertimePay + x.EmployerBenefits);
+            {
+                var prepared = System.Text.Json.JsonSerializer.Deserialize<List<PayrollRow>>(run.Snapshot)!;
+                payroll = prepared.Sum(row => row.Basic + row.Allowance + row.OvertimePay + row.EmployerBenefits);
+                benefits = prepared.Sum(row => row.EmployerBenefits);
+            }
         }
 
-        return new(from, to, people.Count(x => Active(x, to)), people.Count(x => x.Started >= from && x.Started <= to), ss.Where(x => x.Date == Today && x.Status != "Rejected").Select(x => x.EmployeeId).Distinct().Count(), ls.Where(x => x.Status == "Approved" && x.Start <= Today && x.End >= Today).Select(x => x.EmployeeId).Distinct().Count(), ls.Count(x => x.Status is "Pending" or "Cancellation pending"), ss.Count(x => x.Status == "Pending review"), ts.Count(x => x.Status == "Pending"), payroll);
+        var active = people.Where(employee => Active(employee, to)).ToList();
+        var types = active.GroupBy(employee => employee.ContractType, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new EmploymentTypeCount(group.Key, group.Count()))
+            .OrderByDescending(group => group.Count).ThenBy(group => group.Name).ToList();
+        var recordedToday = ss.Where(row => row.Date == Today && row.Status != "Rejected")
+            .Select(row => row.EmployeeId).Distinct().Count();
+        var onLeaveToday = ls.Where(row => (row.Status is "Approved" or "Cancellation pending") &&
+                row.WorkingDates.Contains(Today))
+            .Select(row => row.EmployeeId).Distinct().Count();
+
+        return new(from, to, active.Count, people.Count(row => row.Started >= from && row.Started <= to),
+            recordedToday, onLeaveToday, ls.Count(row => row.Status is "Pending" or "Cancellation pending"),
+            ss.Count(row => row.Status == "Pending review"), ts.Count(row => row.Status == "Pending"),
+            payroll, people.Count(row => row.Exited >= from && row.Exited <= to), types, benefits);
     }
 }

@@ -10,6 +10,10 @@ namespace MataHR.HttpApi;
 [Authorize, Route("api/attendance"), ApiController]
 public class AttendanceController(IAttendanceAppService service) : AbpController
 {
+    [HttpGet("daily-register")]
+    public Task<Page<DailyRegisterRow>> DailyRegister(DateOnly date, [FromQuery] PageQuery input) =>
+        service.GetDailyRegisterAsync(date, input);
+
     [HttpGet("current")]
     public Task<SessionDto?> Current() => service.GetCurrentAsync();
     [HttpGet("locations")]

@@ -13,6 +13,7 @@ public interface IAttendanceAppService : IApplicationService
     Task<List<ScheduleDto>> GetSchedulesAsync();
     Task<ScheduleDto> SetScheduleAsync(ScheduleInput input);
     Task<Page<SessionDto>> GetListAsync(DateOnly from, DateOnly to, PageQuery input);
+    Task<Page<DailyRegisterRow>> GetDailyRegisterAsync(DateOnly date, PageQuery input);
     Task<SessionDto> ClockInAsync(ClockInput input);
     Task<SessionDto> ClockOutAsync();
     Task<SessionDto> ReviewAsync(Guid id, DecisionInput input);

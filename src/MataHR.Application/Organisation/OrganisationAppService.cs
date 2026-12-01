@@ -22,7 +22,7 @@ public class OrganisationAppService(IRepository<Employee, Guid> workers, IReposi
             directory = directory.Where(x => x.Started <= Today && (x.Exited == null || x.Exited > Today));
         var ids = await Queries.ToListAsync(directory.Select(x => x.Id));
         var canvas = await canvases.FindAsync(x => x.TenantId == TenantId);
-        return new((await offices.GetListAsync()).Select(x => new BranchDto(x.Id, x.Name)).ToList(), (await teams.GetListAsync()).Select(x => new DepartmentDto(x.Id, x.BranchId, x.Name)).ToList(), (await jobs.GetListAsync()).Select(x => new PositionDto(x.Id, x.DepartmentId, x.Name)).ToList(), (await workers.GetListAsync(x => ids.Contains(x.Id))).Select(x => new OrganisationPersonDto(x.Id, x.Number, x.Name, x.PositionId, x.ManagerId, x.IsActive(Today), x.ConcurrencyStamp)).ToList(), (await cards.GetListAsync(x => ids.Contains(x.EmployeeId))).Select(x => new LayoutDto(x.EmployeeId, x.X, x.Y, x.Connector)).ToList(), canvas == null ? null : new ChartPointDto(canvas.X, canvas.Y));
+        return new((await offices.GetListAsync()).Select(x => new BranchDto(x.Id, x.Name, x.Location)).ToList(), (await teams.GetListAsync()).Select(x => new DepartmentDto(x.Id, x.BranchId, x.Name)).ToList(), (await jobs.GetListAsync()).Select(x => new PositionDto(x.Id, x.DepartmentId, x.Name)).ToList(), (await workers.GetListAsync(x => ids.Contains(x.Id))).Select(x => new OrganisationPersonDto(x.Id, x.Number, x.Name, x.PositionId, x.ManagerId, x.IsActive(Today), x.ConcurrencyStamp)).ToList(), (await cards.GetListAsync(x => ids.Contains(x.EmployeeId))).Select(x => new LayoutDto(x.EmployeeId, x.X, x.Y, x.Connector)).ToList(), canvas == null ? null : new ChartPointDto(canvas.X, canvas.Y));
     }
 
     [Authorize(WorkforcePermissions.OrganisationWrite)]
@@ -47,9 +47,10 @@ public class OrganisationAppService(IRepository<Employee, Guid> workers, IReposi
     public virtual async Task<BranchDto> CreateBranchAsync(BranchInput input)
     {
         Require(!string.IsNullOrWhiteSpace(input.Name) && input.Name.Length <= 160, "Branch name required.");
-        var row = await offices.InsertAsync(New(new Branch(input.Name)));
+        Require(!string.IsNullOrWhiteSpace(input.Location) && input.Location.Trim().Length <= 250, "Enter a branch location of up to 250 characters.");
+        var row = await offices.InsertAsync(New(new Branch(input.Name, input.Location)));
         await Audit("Branch.Created", row.Id);
-        return new(row.Id, row.Name);
+        return new(row.Id, row.Name, row.Location);
     }
 
     [Authorize(WorkforcePermissions.OrganisationWrite)]

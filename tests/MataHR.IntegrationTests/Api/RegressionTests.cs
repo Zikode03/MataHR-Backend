@@ -60,6 +60,13 @@ public class RegressionTests(MataHrApiFixture f) : IClassFixture<MataHrApiFixtur
         var request = await Post<LeaveDto>(employee, "/api/leave/requests", new LeaveInput(f.Policy.Id, new DateOnly(2026, 7, 7), new DateOnly(2026, 7, 7), "Annual leave"));
         request = await Post<LeaveDto>(manager, $"/api/leave/requests/{request.Id}/review", new DecisionInput("Approved", "Team covered", request.ConcurrencyStamp));
         request = await Post<LeaveDto>(hr, $"/api/leave/requests/{request.Id}/review", new DecisionInput("Approved", "Balance verified", request.ConcurrencyStamp));
+        using var outsider = await f.Client("outsider");
+        const string calendarUrl = "/api/leave/calendar?from=2026-07-01&to=2026-07-31";
+        var calendar = (await hr.GetFromJsonAsync<Page<LeaveCalendarEntry>>(calendarUrl))!;
+        var entry = Assert.Single(calendar.Items, row => row.Id == request.Id);
+        Assert.Equal(new DateOnly(2026, 7, 7), Assert.Single(entry.LeaveDates));
+        var ownCalendar = (await outsider.GetFromJsonAsync<Page<LeaveCalendarEntry>>(calendarUrl))!;
+        Assert.DoesNotContain(ownCalendar.Items, row => row.Id == request.Id);
         request = await Post<LeaveDto>(employee, $"/api/leave/requests/{request.Id}/cancel", request.ConcurrencyStamp);
         request = await Post<LeaveDto>(manager, $"/api/leave/requests/{request.Id}/review", new DecisionInput("Approved", "Cancellation agreed", request.ConcurrencyStamp));
         Assert.Equal("Cancellation pending", request.Status);

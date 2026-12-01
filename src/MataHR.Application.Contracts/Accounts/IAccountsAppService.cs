@@ -9,7 +9,7 @@ public interface IAccountsAppService : IApplicationService
     Task SetRolePermissionAsync(RolePermissionInput input);
     Task<AccountDto> UpdateAsync(Guid id, AccountUpdateInput input);
     Task<Page<AccountDto>> GetListAsync(PageQuery input);
-    Task<AccountDto> CreateAsync(AccountInput input);
+    Task<(AccountDto? Account, string[] Errors)> CreateAsync(AccountInput input);
     Task<AccountDto> SetActiveAsync(Guid id, ActiveAccountInput input);
     Task<Page<AuditDto>> GetAuditAsync(PageQuery input);
 }
